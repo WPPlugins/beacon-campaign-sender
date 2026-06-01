@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Beacon Campaign Sender
  * Description: Email and push notification campaign manager with AI content generation, Brevo integration, and Firebase push delivery.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Author: Joe Campbell
  * Author URI: https://aisystemadmin.com/joe-campbell/
  * License: GPL v2 or later
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'BCSEND_VERSION', '1.0.4' );
+define( 'BCSEND_VERSION', '1.0.5' );
 define( 'BCSEND_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'BCSEND_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'BCSEND_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -154,6 +154,18 @@ function bcsend_get_campaign_reply_to( $campaign_reply_to = '' ) {
 	$reply_to = isset( $settings['reply_to_email'] ) ? sanitize_email( $settings['reply_to_email'] ) : '';
 
 	return ! empty( $reply_to ) && is_email( $reply_to ) ? $reply_to : '';
+}
+
+/**
+ * Determine whether the current user should be treated as a campaign workspace user.
+ *
+ * @return bool
+ */
+function bcsend_is_campaign_manager_user() {
+	return current_user_can( 'edit_bcsend_campaigns' )
+		&& current_user_can( 'operate_bcsend_campaigns' )
+		&& ! current_user_can( 'manage_bcsend' )
+		&& ! current_user_can( 'manage_options' );
 }
 
 /**
@@ -447,12 +459,7 @@ final class Bcsend_Plugin {
 		self::sanitize_zernio_webhook_diagnostics();
 
 		// Self-heal capabilities if they're missing (e.g. plugin uploaded while active).
-		$admin_role = get_role( 'administrator' );
-		if ( $admin_role && ! $admin_role->has_cap( 'manage_bcsend' ) ) {
-			$admin_role->add_cap( 'manage_bcsend' );
-			$admin_role->add_cap( 'edit_bcsend_campaigns' );
-			$admin_role->add_cap( 'view_bcsend_logs' );
-		}
+		Bcsend_Activator::register_capabilities_public();
 
 		$settings = get_option( 'bcsend_settings', array() );
 		if ( isset( $settings['push_source'] ) || isset( $settings['push_method'] ) ) {
