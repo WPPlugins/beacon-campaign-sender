@@ -4,7 +4,7 @@ Tags: email, newsletter, push notifications, ai, marketing
 Requires at least: 5.8
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,11 +22,11 @@ Beacon Campaign Sender brings campaign management that usually takes three or fo
 - **Audience management & segmentation** — organize contacts, sync Brevo lists, and target the right people.
 - **Mobile push notifications** — deliver to devices through Firebase Cloud Messaging.
 - **Social publishing with Zernio** — post to 12+ platforms from the same composer.
-- **AI-assisted drafting** — generate and refine campaign content with the latest Claude (Opus 4.8, Sonnet 4.6) and OpenAI (GPT-5.5) models.
+- **AI-assisted drafting** — generate and refine campaign content with the latest Claude (Opus 5, Sonnet 5, Fable 5) and OpenAI (GPT-5.6) models, running as reliable background jobs.
 - **Brand voice control** — keep every AI draft sounding like you.
 - **Newsletter signup forms** — drop a form on any page with a shortcode, or build your own with custom HTML.
 - **WordPress email routing (optional)** — route all of your site's `wp_mail()` traffic through Brevo, replacing a separate SMTP plugin.
-- **Privacy-friendly** — subscriber and log data is stored locally and integrates with WordPress personal-data exporters and erasers.
+- **Privacy-friendly** — subscriber, email-log, AI-job, and push-device data is stored locally on your own site. Subscriber, email-log, and push-device records integrate with WordPress personal-data exporters and erasers; AI-job records expire automatically within 30 days.
 
 One dashboard, every channel, no glue code — so you can spend your time on the message, not the plumbing.
 
@@ -119,6 +119,8 @@ Data sent:
 - prompts entered by administrators
 - selected post, product, image, or campaign context included in the generation request
 
+Data stored by the service: generations run in OpenAI's background mode, which stores the request and response on OpenAI's servers (normally for at least 30 days; Zero Data Retention accounts store background responses for roughly ten minutes to enable polling) so interrupted results can be recovered.
+
 Service provider: OpenAI
 Service URL: https://openai.com/
 Privacy policy: https://openai.com/policies/privacy-policy/
@@ -172,11 +174,70 @@ One-click integration with the BuddyBoss App, no configuration needed.
 
 == Privacy ==
 
-Beacon Campaign Sender stores subscriber sign-up records and email logs locally on your site. Depending on the enabled features, stored data can include email addresses, names, consent text, IP addresses, user agents, referrer metadata, message content, headers, attachments metadata, and delivery status information.
+Beacon Campaign Sender stores the following data locally in your WordPress database:
 
-The plugin integrates with WordPress personal data exporters and erasers for locally stored subscriber and email log records.
+- **Subscriber records** — email address, name, consent text, source, IP address, browser user agent, and referrer metadata for newsletter sign-ups.
+- **Email logs** — recipient addresses, subject, message body, headers, attachment metadata, sender details, delivery status, and error details for transactional email troubleshooting.
+- **Push-device tokens** — one token per subscribed browser or app, with its platform, subscription date, and (when the subscriber was logged in) the owning WordPress account. Tokens are deleted when a subscriber unsubscribes, on logout release, or automatically once Firebase reports them dead.
+- **AI generation jobs** — the prompt, selected campaign context, generated result, and job status for each AI generation. These records are retained for a maximum of 30 days and then deleted automatically.
+
+WordPress personal-data export and erasure requests cover the subscriber, email-log, and push-device records. AI-job records are not included in the exporters/erasers; they expire automatically on the 30-day schedule instead.
+
+Data sent to external services (Brevo, OpenAI, Anthropic, Firebase, Zernio) is described service-by-service in the Uses External Services section above.
+
+== Third-Party Libraries ==
+
+= Firebase JavaScript SDK 10.12.2 =
+
+Beacon Campaign Sender bundles the Firebase JavaScript SDK (compat builds) for web push notifications, so no executable code is loaded from external servers at runtime.
+
+- Files: `assets/js/vendor/firebase/firebase-app-compat.js`, `assets/js/vendor/firebase/firebase-messaging-compat.js`
+- Official source: https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js and https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js
+- Project: https://github.com/firebase/firebase-js-sdk
+- License: Apache License 2.0 (Copyright Google LLC); a complete copy is bundled at `assets/js/vendor/firebase/LICENSE`
 
 == Changelog ==
+
+= 1.1.0 =
+**AI generation**
+- Generation now runs as a tracked background job instead of one long browser request: a live status with elapsed time, survives page reloads and closed tabs (results finished while you were away are offered as Apply/Discard), never runs the same job twice, and protects newer edits from being overwritten by a late result.
+- The campaign composer now pauses editing and delivery controls while an AI result is expected to apply automatically. If OpenAI recovery or a fallback decision takes over, editing unlocks and the eventual result requires Apply/Discard.
+- New AI models: Claude Opus 5 (recommended), Sonnet 5 (fast and economical), and Fable 5 (premium, opt-in) with previous Claude models under Legacy; OpenAI GPT-5.6 Terra (recommended), Sol, and Luna running in OpenAI's server-side background mode. Existing installs keep their saved model.
+- If Fable 5's stricter safety system declines an ordinary request, Beacon retries once on Opus 5 and labels the result honestly (on by default, refusals only - never errors or timeouts).
+- Interrupted OpenAI generations are recovered from OpenAI's servers instead of abandoning an already-billed result; gateway timeouts (HTTP 408/504/524) are never retried automatically, so a slow generation can no longer be billed twice.
+- A generation can no longer be started for a deleted or already-sent campaign, and a dead background job can no longer block a campaign for other users.
+
+**Composer & social**
+- Save/schedule results (including validation errors) appear right next to the buttons and stay until addressed, instead of a vanishing top-of-page notice.
+- Flat one-click social account checkboxes replace the platform-toggle + dropdown flow; "Include Social Posts" only changes when you change it and round-trips faithfully.
+- Settings > Social composer defaults: mark accounts as defaults (one per platform, enforced) and optionally start new campaigns with social on; syncing accounts preserves your defaults.
+- Character counters actually work (280 X/Twitter, 3,000 LinkedIn, 2,200 Instagram).
+
+**Templates**
+- The Templates screen shows each whole email scaled to its card; click a design to start a campaign from it.
+- A real default template (pinned first with a star) replaces the old Base Template setting, with automatic migration; deleting the default promotes another. Every new campaign opens with the default loaded.
+- Template preview is a proper centered modal (Esc, x, or click-outside to close).
+
+**Push notifications**
+- Push works without any companion app: web push via Firebase (service worker, subscribe button or floating bell), Firebase Topics for existing apps, token import, and an open registration endpoint for custom apps with an app-key path.
+- Custom-app device ownership now requires per-user WordPress REST authentication; the shared app key alone can register only an anonymous All Subscribers device. Anonymous browser token refreshes no longer erase a known owner, and browser logout explicitly releases the association on shared devices.
+- Device registry with per-IP throttling and a capacity cap that counts only active devices; dead tokens are cleaned up automatically after 30 days, and a Remove Stale Devices button frees capacity immediately.
+- Test Push is implemented for Firebase-only sites; pushes stuck mid-send recover automatically and can be deleted; Firebase topic names are no longer silently lowercased.
+
+**Reliability & security**
+- Settings saves are side-effect free while cleaning input: remote syncs (Zernio webhook, Brevo domain check) fire exactly once per save and only when their fields changed - a slow third party no longer freezes saving unrelated settings.
+- Users granted the plugin's own manage capability can actually save Settings (previously blocked by a WordPress core capability check).
+- Destructive template actions (delete, duplicate, change default) require the manager capability; delegated campaign editors keep their full visible workflow.
+- Rejected webhook requests can no longer flood the database or bury legitimate diagnostics; schema checks run once per upgrade instead of ~25 queries on every page view; background workers no longer leak the campaign author's identity into later tasks.
+- If stored API keys can no longer be decrypted (e.g. security keys rotated during a host migration), Beacon says so and asks for re-entry instead of sending unusable values to providers.
+- Multisite: network activation sets up every site, new sites are provisioned automatically, and uninstall cleans the whole network.
+- Removed a hardcoded fallback subscriber list; an empty Default Subscriber Lists setting now honestly means no default lists.
+
+= 1.0.6 (unreleased) =
+- Composer save and schedule results (including validation errors) now appear right next to the Save/Schedule buttons and stay visible until addressed, instead of a top-of-page notice that disappears after five seconds.
+- Replaced the social platform toggle + account dropdown flow with flat one-click account checkboxes: every connected account is listed visibly and picking one is a single click.
+- Generated content no longer switches on "Include Social Posts" by itself; the checkbox only changes when you change it, and its saved state is restored faithfully when reopening a campaign.
+- New Settings > Social composer defaults: mark connected accounts as defaults and optionally start every new campaign with social posting on and those accounts pre-selected.
 
 = 1.0.5 =
 - Added a Settings > Access tab to grant campaign access (Dashboard, Composer, and Campaign Queue) to existing Author-or-higher users without making them administrators.
