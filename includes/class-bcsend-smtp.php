@@ -249,7 +249,9 @@ class Bcsend_Smtp {
 		// Success (201 = created, 202 = accepted/scheduled).
 		if ( ! is_wp_error( $response ) ) {
 			$log_data['status']           = 'sent';
-			$log_data['brevo_message_id'] = isset( $response['messageId'] ) ? sanitize_text_field( $response['messageId'] ) : null;
+			// Brevo IDs look like "<...@smtp-relay...>"; sanitize_text_field()
+			// would strip them as HTML tags, so keep printable ASCII instead.
+			$log_data['brevo_message_id'] = isset( $response['messageId'] ) ? substr( preg_replace( '/[^\x21-\x7E]/', '', (string) $response['messageId'] ), 0, 100 ) : null;
 			Bcsend_Email_Log::insert( $log_data );
 
 			$to_log = is_array( $to ) ? implode( ', ', $to ) : $to;
@@ -339,11 +341,13 @@ class Bcsend_Smtp {
 			}
 
 			// Handle "Name <email>" format.
-			if ( preg_match( '/^(.+)<(.+)>$/', $recipient, $matches ) ) {
-				$addresses[] = array(
-					'name'  => trim( $matches[1], ' "' ),
-					'email' => trim( $matches[2] ),
-				);
+			if ( preg_match( '/^(.*)<(.+)>$/', $recipient, $matches ) ) {
+				$address = array( 'email' => trim( $matches[2] ) );
+				$name    = trim( $matches[1], ' "' );
+				if ( '' !== $name ) {
+					$address = array( 'name' => $name ) + $address;
+				}
+				$addresses[] = $address;
 			} elseif ( is_email( $recipient ) ) {
 				$addresses[] = array( 'email' => $recipient );
 			}
@@ -416,7 +420,7 @@ class Bcsend_Smtp {
 					break;
 
 				case 'from':
-					if ( preg_match( '/^(.+)<(.+)>$/', $value, $matches ) ) {
+					if ( preg_match( '/^(.*)<(.+)>$/', $value, $matches ) ) {
 						$result['from_name']  = trim( $matches[1], ' "' );
 						$result['from_email'] = trim( $matches[2] );
 					} elseif ( is_email( $value ) ) {

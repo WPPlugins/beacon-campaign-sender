@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Beacon Campaign Sender
  * Description: Email and push notification campaign manager with AI content generation, Brevo integration, and Firebase push delivery.
- * Version: 1.1.2
+ * Version: 1.1.3
  * Author: Joe Campbell
  * Author URI: https://aisystemadmin.com/joe-campbell/
  * License: GPL v2 or later
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Plugin constants.
-define( 'BCSEND_VERSION', '1.1.2' );
+define( 'BCSEND_VERSION', '1.1.3' );
 // Schema/self-heal generation, independent of the display version (which
 // only changes at release time). Bump when tables, capabilities, or stored
 // settings need a one-time upgrade pass; the pass runs once per site, not
@@ -213,6 +213,20 @@ function bcsend_get_campaign_reply_to( $campaign_reply_to = '' ) {
 }
 
 /**
+ * The site's email provider slug ('brevo' or 'ses').
+ *
+ * @since 1.2.0
+ *
+ * @return string
+ */
+function bcsend_get_email_provider_slug() {
+	$settings = get_option( 'bcsend_settings', array() );
+	$provider = isset( $settings['email_provider'] ) ? (string) $settings['email_provider'] : 'brevo';
+
+	return in_array( $provider, array( 'brevo', 'ses' ), true ) ? $provider : 'brevo';
+}
+
+/**
  * Determine whether the current user should be treated as a campaign workspace user.
  *
  * @return bool
@@ -269,12 +283,16 @@ final class Bcsend_Plugin {
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-environment.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-logger.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-brevo-api.php';
+		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-compliance.php';
+		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-merge-tags.php';
+		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-email-auth-check.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-subscriber-ingest.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-subscribe-endpoint.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-privacy.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-zernio-api.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-social-workflow.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-ajax-campaigns.php';
+		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-ajax-sending.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-ai-jobs.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-ai-job-runner.php';
 		require_once BCSEND_PLUGIN_DIR . 'includes/class-bcsend-ajax-ai-jobs.php';
@@ -336,6 +354,9 @@ final class Bcsend_Plugin {
 
 		$campaign_ajax = new Bcsend_Ajax_Campaigns();
 		$campaign_ajax->register();
+
+		$sending_ajax = new Bcsend_Ajax_Sending();
+		$sending_ajax->register();
 
 		// Background AI generation jobs (runner must register outside is_admin —
 		// the cron/Action Scheduler backstop and loopback kicks run frontend context).
